@@ -1,0 +1,746 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>猜拳爭霸賽 - 16:9 注意力訓練遊戲</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    body {
+      background-color: #0f172a;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      min-height: 100vh;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      overflow: hidden;
+      color: #fff;
+    }
+
+    /* 16:9 比例鎖定容器 */
+    .game-wrapper {
+      position: relative;
+      width: 100vw;
+      max-width: calc(100vh * 16 / 9);
+      aspect-ratio: 16 / 9;
+      background: radial-gradient(circle at center, #1e293b 0%, #0f172a 100%);
+      box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.7);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      border-radius: 12px;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+    }
+
+    :fullscreen .game-wrapper {
+      border-radius: 0;
+      border: none;
+      max-width: none;
+      width: 100vw;
+      height: 100vh;
+    }
+
+    /* 頂部 HUD */
+    .hud {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 1.5% 3%;
+      background: rgba(15, 23, 42, 0.6);
+      backdrop-filter: blur(8px);
+      z-index: 10;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+    }
+
+    .hud-title {
+      font-size: clamp(1rem, 2vw, 1.5rem);
+      font-weight: 800;
+      background: linear-gradient(135deg, #38bdf8, #818cf8);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      letter-spacing: 1px;
+    }
+
+    .hud-stats {
+      display: flex;
+      gap: 20px;
+      font-size: clamp(0.9rem, 1.6vw, 1.2rem);
+      font-weight: 600;
+    }
+
+    .stat-badge {
+      background: rgba(255, 255, 255, 0.08);
+      padding: 4px 14px;
+      border-radius: 20px;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+    }
+
+    .fs-btn {
+      background: rgba(255, 255, 255, 0.1);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      color: #fff;
+      padding: 6px 12px;
+      border-radius: 8px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: clamp(0.75rem, 1.2vw, 0.95rem);
+      transition: all 0.2s;
+    }
+
+    .fs-btn:hover {
+      background: rgba(255, 255, 255, 0.2);
+      transform: scale(1.05);
+    }
+
+    /* 計時條 */
+    .timer-container {
+      width: 100%;
+      height: 6px;
+      background: rgba(255, 255, 255, 0.1);
+      position: relative;
+    }
+
+    .timer-bar {
+      height: 100%;
+      width: 100%;
+      background: linear-gradient(90deg, #10b981, #f59e0b, #ef4444);
+      transition: width 0.05s linear;
+    }
+
+    /* 遊戲主舞台 */
+    .stage {
+      flex: 1;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      gap: clamp(15px, 4vw, 40px);
+      padding: 2%;
+      position: relative;
+    }
+
+    /* 題目卡片 */
+    .card {
+      width: clamp(120px, 22vw, 240px);
+      height: clamp(160px, 28vw, 300px);
+      border-radius: 20px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      box-shadow: 0 15px 30px rgba(0, 0, 0, 0.5);
+      transition: transform 0.2s, box-shadow 0.2s;
+      position: relative;
+      border: 3px solid rgba(255, 255, 255, 0.3);
+    }
+
+    .card.blue {
+      background: linear-gradient(135deg, #1e40af, #3b82f6);
+      box-shadow: 0 0 25px rgba(59, 130, 246, 0.5);
+    }
+
+    .card.red {
+      background: linear-gradient(135deg, #991b1b, #ef4444);
+      box-shadow: 0 0 25px rgba(239, 68, 68, 0.5);
+    }
+
+    .card-rule {
+      font-size: clamp(1rem, 2vw, 1.5rem);
+      font-weight: 900;
+      margin-bottom: 10px;
+      text-shadow: 0 2px 4px rgba(0, 0, 0, 0.4);
+      padding: 4px 12px;
+      border-radius: 20px;
+      background: rgba(0, 0, 0, 0.25);
+    }
+
+    .card-icon {
+      font-size: clamp(3rem, 7vw, 6rem);
+      filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.3));
+    }
+
+    .card-label {
+      margin-top: 10px;
+      font-size: clamp(0.8rem, 1.4vw, 1.1rem);
+      font-weight: 700;
+      opacity: 0.9;
+    }
+
+    /* 下方操作面板 */
+    .controls {
+      padding: 1.5% 3% 2.5% 3%;
+      display: flex;
+      justify-content: space-between;
+      gap: 20px;
+      background: rgba(15, 23, 42, 0.4);
+      border-top: 1px solid rgba(255, 255, 255, 0.05);
+    }
+
+    .control-group {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .group-title {
+      font-size: clamp(0.75rem, 1.2vw, 1rem);
+      color: #94a3b8;
+      font-weight: 600;
+    }
+
+    .btn-row {
+      display: flex;
+      gap: 10px;
+      width: 100%;
+      justify-content: center;
+    }
+
+    .action-btn {
+      flex: 1;
+      max-width: 120px;
+      padding: clamp(8px, 1.5vh, 14px) 6px;
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      border-radius: 12px;
+      color: #fff;
+      font-size: clamp(0.9rem, 1.8vw, 1.3rem);
+      font-weight: 700;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      transition: all 0.15s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+
+    .action-btn .key-hint {
+      font-size: clamp(0.6rem, 1vw, 0.75rem);
+      color: #64748b;
+      font-weight: normal;
+    }
+
+    .action-btn:hover {
+      background: rgba(255, 255, 255, 0.18);
+      border-color: rgba(255, 255, 255, 0.3);
+      transform: translateY(-2px);
+    }
+
+    .action-btn:active, .action-btn.active {
+      transform: translateY(2px) scale(0.96);
+      background: rgba(56, 189, 248, 0.3);
+      border-color: #38bdf8;
+    }
+
+    /* 遮罩層 (Overlay) */
+    .overlay {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: rgba(15, 23, 42, 0.94);
+      backdrop-filter: blur(12px);
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      z-index: 50;
+      text-align: center;
+      padding: 5%;
+    }
+
+    .overlay.hidden {
+      display: none;
+    }
+
+    .overlay h1 {
+      font-size: clamp(1.8rem, 4vw, 3rem);
+      margin-bottom: 12px;
+      background: linear-gradient(135deg, #38bdf8, #818cf8, #c084fc);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .overlay p {
+      font-size: clamp(0.9rem, 1.8vw, 1.25rem);
+      color: #cbd5e1;
+      max-width: 600px;
+      line-height: 1.6;
+      margin-bottom: 24px;
+    }
+
+    .start-btn {
+      background: linear-gradient(135deg, #2563eb, #7c3aed);
+      color: #fff;
+      font-size: clamp(1.1rem, 2.2vw, 1.6rem);
+      font-weight: 800;
+      padding: clamp(12px, 2vh, 18px) clamp(28px, 5vw, 48px);
+      border-radius: 50px;
+      border: none;
+      cursor: pointer;
+      box-shadow: 0 10px 25px rgba(37, 99, 235, 0.5);
+      transition: all 0.3s;
+      animation: pulse 2s infinite;
+    }
+
+    .start-btn:hover {
+      transform: scale(1.06);
+      box-shadow: 0 15px 35px rgba(124, 58, 237, 0.6);
+    }
+
+    @keyframes pulse {
+      0%, 100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(56, 189, 248, 0.6); }
+      50% { transform: scale(1.03); box-shadow: 0 0 20px 8px rgba(56, 189, 248, 0); }
+    }
+
+    /* 回饋打擊動畫 */
+    .feedback-layer {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      font-size: clamp(3rem, 8vw, 6rem);
+      font-weight: 900;
+      pointer-events: none;
+      opacity: 0;
+      z-index: 40;
+      transition: all 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+    }
+
+    .feedback-layer.correct {
+      color: #4ade80;
+      text-shadow: 0 0 30px rgba(74, 222, 128, 0.8);
+      opacity: 1;
+      transform: translate(-50%, -50%) scale(1.2);
+    }
+
+    .feedback-layer.wrong {
+      color: #f87171;
+      text-shadow: 0 0 30px rgba(248, 113, 113, 0.8);
+      opacity: 1;
+      transform: translate(-50%, -50%) scale(1.2);
+    }
+  </style>
+</head>
+<body>
+
+  <div class="game-wrapper" id="gameContainer">
+    <!-- 頂部資訊列 -->
+    <div class="hud">
+      <div class="hud-title">⚡ 猜拳爭霸賽</div>
+      <div class="hud-stats">
+        <div class="stat-badge" id="levelDisplay">關卡：第一關 (單手)</div>
+        <div class="stat-badge" id="progressDisplay">進度：1 / 10</div>
+        <div class="stat-badge" id="scoreDisplay">得分：0</div>
+      </div>
+      <button class="fs-btn" id="fsBtn">
+        <svg id="fsIcon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/>
+        </svg>
+        <span>全螢幕</span>
+      </button>
+    </div>
+
+    <!-- 倒數時間條 -->
+    <div class="timer-container">
+      <div class="timer-bar" id="timerBar"></div>
+    </div>
+
+    <!-- 中央出題舞台 -->
+    <div class="stage" id="stage">
+      <div class="card blue" id="cardLeft">
+        <div class="card-rule" id="ruleLeft">要贏！</div>
+        <div class="card-icon" id="iconLeft">✌️</div>
+        <div class="card-label" id="labelLeft">左手題目</div>
+      </div>
+      <div class="card red" id="cardRight" style="display: none;">
+        <div class="card-rule" id="ruleRight">要輸！</div>
+        <div class="card-icon" id="iconRight">✊</div>
+        <div class="card-label" id="labelRight">右手題目</div>
+      </div>
+      <div class="feedback-layer" id="feedback">✓ 正確</div>
+    </div>
+
+    <!-- 底部操作按鈕群 -->
+    <div class="controls">
+      <div class="control-group" id="leftControls">
+        <div class="group-title" id="leftControlTitle">操作手勢 (鍵盤 A / S / D)</div>
+        <div class="btn-row">
+          <button class="action-btn" onclick="handleInput('left', 'scissors')">
+            <span>✌️ 剪刀</span>
+            <span class="key-hint">A</span>
+          </button>
+          <button class="action-btn" onclick="handleInput('left', 'rock')">
+            <span>✊ 石頭</span>
+            <span class="key-hint">S</span>
+          </button>
+          <button class="action-btn" onclick="handleInput('left', 'paper')">
+            <span>🖐️ 布</span>
+            <span class="key-hint">D</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="control-group" id="rightControls" style="display: none;">
+        <div class="group-title">右手手勢 (鍵盤 J / K / L)</div>
+        <div class="btn-row">
+          <button class="action-btn" onclick="handleInput('right', 'scissors')">
+            <span>✌️ 剪刀</span>
+            <span class="key-hint">J</span>
+          </button>
+          <button class="action-btn" onclick="handleInput('right', 'rock')">
+            <span>✊ 石頭</span>
+            <span class="key-hint">K</span>
+          </button>
+          <button class="action-btn" onclick="handleInput('right', 'paper')">
+            <span>🖐️ 布</span>
+            <span class="key-hint">L</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 覆蓋全螢幕的開始/結算彈窗 -->
+    <div class="overlay" id="overlay">
+      <h1 id="overlayTitle">猜拳爭霸賽 16:9</h1>
+      <p id="overlayDesc">
+        🔵 <b>看見藍色</b>：請出<b>【能贏】</b>題目的手勢<br>
+        🔴 <b>看見紅色</b>：請出<b>【會輸】</b>題目的手勢<br><br>
+        準備好挑戰您的注意力與抑制反應力了嗎？
+      </p>
+      <button class="start-btn" id="startBtn">開始挑戰 (進入全螢幕)</button>
+    </div>
+  </div>
+
+  <script>
+    // 遊戲音效引擎 (Web Audio API)
+    class SoundFX {
+      constructor() {
+        this.ctx = null;
+      }
+      init() {
+        if (!this.ctx) {
+          this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+        }
+      }
+      playCorrect() {
+        if (!this.ctx) return;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(523.25, this.ctx.currentTime); // C5
+        osc.frequency.exponentialRampToValueAtTime(880, this.ctx.currentTime + 0.15); // A5
+        gain.gain.setValueAtTime(0.3, this.ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + 0.2);
+        osc.start();
+        osc.stop(this.ctx.currentTime + 0.2);
+      }
+      playWrong() {
+        if (!this.ctx) return;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(200, this.ctx.currentTime);
+        osc.frequency.linearRampToValueAtTime(100, this.ctx.currentTime + 0.25);
+        gain.gain.setValueAtTime(0.3, this.ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + 0.25);
+        osc.start();
+        osc.stop(this.ctx.currentTime + 0.25);
+      }
+      playWin() {
+        if (!this.ctx) return;
+        [523.25, 659.25, 783.99, 1046.5].forEach((freq, i) => {
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.type = 'triangle';
+          osc.frequency.value = freq;
+          gain.gain.setValueAtTime(0.2, this.ctx.currentTime + i * 0.1);
+          gain.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + i * 0.1 + 0.3);
+          osc.start(this.ctx.currentTime + i * 0.1);
+          osc.stop(this.ctx.currentTime + i * 0.1 + 0.3);
+        });
+      }
+    }
+
+    const sfx = new SoundFX();
+    const MOVES = ['scissors', 'rock', 'paper'];
+    const MOVE_ICONS = { scissors: '✌️', rock: '✊', paper: '🖐️' };
+    const WIN_RULES = { scissors: 'rock', rock: 'paper', paper: 'scissors' };
+    const LOSE_RULES = { scissors: 'paper', rock: 'scissors', paper: 'rock' };
+
+    let currentLevel = 1; // 1: 單手, 2: 雙手同色, 3: 雙手混色
+    let currentRound = 1;
+    let maxRounds = 10;
+    let score = 0;
+    let timer = null;
+    let timeLeft = 100;
+    let roundDuration = 3000; // 每題 3 秒
+
+    let questionLeft = null;
+    let questionRight = null;
+    let playerInputLeft = null;
+    let playerInputRight = null;
+
+    // DOM 元素
+    const gameContainer = document.getElementById('gameContainer');
+    const overlay = document.getElementById('overlay');
+    const overlayTitle = document.getElementById('overlayTitle');
+    const overlayDesc = document.getElementById('overlayDesc');
+    const startBtn = document.getElementById('startBtn');
+    const fsBtn = document.getElementById('fsBtn');
+    const fsIcon = document.getElementById('fsIcon');
+    const timerBar = document.getElementById('timerBar');
+    const feedback = document.getElementById('feedback');
+
+    const cardLeft = document.getElementById('cardLeft');
+    const cardRight = document.getElementById('cardRight');
+    const ruleLeft = document.getElementById('ruleLeft');
+    const ruleRight = document.getElementById('ruleRight');
+    const iconLeft = document.getElementById('iconLeft');
+    const iconRight = document.getElementById('iconRight');
+    const labelLeft = document.getElementById('labelLeft');
+    const labelRight = document.getElementById('labelRight');
+
+    const leftControls = document.getElementById('leftControls');
+    const rightControls = document.getElementById('rightControls');
+    const leftControlTitle = document.getElementById('leftControlTitle');
+
+    const levelDisplay = document.getElementById('levelDisplay');
+    const progressDisplay = document.getElementById('progressDisplay');
+    const scoreDisplay = document.getElementById('scoreDisplay');
+
+    // 全螢幕切換
+    function toggleFullscreen() {
+      if (!document.fullscreenElement) {
+        gameContainer.requestFullscreen().catch(err => {
+          console.log(`無法開啟全螢幕: ${err.message}`);
+        });
+      } else {
+        document.exitFullscreen();
+      }
+    }
+
+    document.addEventListener('fullscreenchange', () => {
+      if (document.fullscreenElement) {
+        fsIcon.innerHTML = '<path d="M8 3v3a2 2 0 0 1-2 2H3m18 0h-3a2 2 0 0 1-2-2V3m0 18v-3a2 2 0 0 1 2-2h3M3 16h3a2 2 0 0 1 2 2v3"/>';
+        fsBtn.querySelector('span').innerText = '退出全螢幕';
+      } else {
+        fsIcon.innerHTML = '<path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/>';
+        fsBtn.querySelector('span').innerText = '全螢幕';
+      }
+    });
+
+    fsBtn.addEventListener('click', toggleFullscreen);
+
+    // 開始遊戲觸發
+    startBtn.addEventListener('click', () => {
+      sfx.init();
+      if (!document.fullscreenElement) {
+        gameContainer.requestFullscreen().catch(() => {});
+      }
+      overlay.classList.add('hidden');
+      startRound();
+    });
+
+    // 鍵盤操作監聽
+    window.addEventListener('keydown', (e) => {
+      const key = e.key.toLowerCase();
+      if (key === 'a') handleInput('left', 'scissors');
+      if (key === 's') handleInput('left', 'rock');
+      if (key === 'd') handleInput('left', 'paper');
+      if (key === 'j') handleInput('right', 'scissors');
+      if (key === 'k') handleInput('right', 'rock');
+      if (key === 'l') handleInput('right', 'paper');
+    });
+
+    // 產生新題目
+    function generateQuestion() {
+      const move = MOVES[Math.floor(Math.random() * MOVES.length)];
+      const color = Math.random() > 0.5 ? 'blue' : 'red'; // blue: 贏, red: 輸
+      return { move, color };
+    }
+
+    // 開始新一回合
+    function startRound() {
+      playerInputLeft = null;
+      playerInputRight = null;
+      feedback.className = 'feedback-layer';
+
+      // 設定關卡 UI 狀態
+      if (currentLevel === 1) {
+        levelDisplay.innerText = '關卡：第一關 (單手)';
+        cardRight.style.display = 'none';
+        rightControls.style.display = 'none';
+        leftControlTitle.innerText = '操作手勢 (A / S / D)';
+        labelLeft.innerText = '題目手勢';
+      } else if (currentLevel === 2) {
+        levelDisplay.innerText = '關卡：第二關 (雙手同色)';
+        cardRight.style.display = 'flex';
+        rightControls.style.display = 'flex';
+        leftControlTitle.innerText = '左手 (A / S / D)';
+        labelLeft.innerText = '左手題目';
+        labelRight.innerText = '右手題目';
+      } else {
+        levelDisplay.innerText = '關卡：第三關 (雙手混色)';
+        cardRight.style.display = 'flex';
+        rightControls.style.display = 'flex';
+        leftControlTitle.innerText = '左手 (A / S / D)';
+        labelLeft.innerText = '左手題目';
+        labelRight.innerText = '右手題目';
+      }
+
+      progressDisplay.innerText = `進度：${currentRound} / ${maxRounds}`;
+      scoreDisplay.innerText = `得分：${score}`;
+
+      // 產生題目
+      questionLeft = generateQuestion();
+      renderCard(cardLeft, ruleLeft, iconLeft, questionLeft);
+
+      if (currentLevel === 2) {
+        // 同色
+        questionRight = {
+          move: MOVES[Math.floor(Math.random() * MOVES.length)],
+          color: questionLeft.color
+        };
+        renderCard(cardRight, ruleRight, iconRight, questionRight);
+      } else if (currentLevel === 3) {
+        // 混色
+        questionRight = generateQuestion();
+        renderCard(cardRight, ruleRight, iconRight, questionRight);
+      }
+
+      // 計時器開始
+      timeLeft = 100;
+      timerBar.style.width = '100%';
+      const startTime = Date.now();
+      clearInterval(timer);
+
+      timer = setInterval(() => {
+        const elapsed = Date.now() - startTime;
+        const progress = Math.max(0, 100 - (elapsed / roundDuration) * 100);
+        timerBar.style.width = `${progress}%`;
+
+        if (elapsed >= roundDuration) {
+          clearInterval(timer);
+          evaluateAnswer(true); // 超時視同錯誤
+        }
+      }, 50);
+    }
+
+    function renderCard(cardEl, ruleEl, iconEl, q) {
+      cardEl.className = `card ${q.color}`;
+      ruleEl.innerText = q.color === 'blue' ? '要贏！' : '要輸！';
+      iconEl.innerText = MOVE_ICONS[q.move];
+    }
+
+    // 處理玩家輸入
+    function handleInput(hand, move) {
+      if (overlay.classList.contains('hidden') === false) return;
+
+      if (hand === 'left') playerInputLeft = move;
+      if (hand === 'right') playerInputRight = move;
+
+      // 第一關只需左手
+      if (currentLevel === 1 && playerInputLeft) {
+        clearInterval(timer);
+        evaluateAnswer();
+      }
+      // 第二、三關需雙手皆有輸入
+      else if (currentLevel > 1 && playerInputLeft && playerInputRight) {
+        clearInterval(timer);
+        evaluateAnswer();
+      }
+    }
+
+    // 判定勝負
+    function checkSingleAnswer(question, input) {
+      if (!input) return false;
+      const target = question.color === 'blue' ? WIN_RULES[question.move] : LOSE_RULES[question.move];
+      return input === target;
+    }
+
+    function evaluateAnswer(isTimeout = false) {
+      let isCorrect = false;
+
+      if (!isTimeout) {
+        const leftCorrect = checkSingleAnswer(questionLeft, playerInputLeft);
+        if (currentLevel === 1) {
+          isCorrect = leftCorrect;
+        } else {
+          const rightCorrect = checkSingleAnswer(questionRight, playerInputRight);
+          isCorrect = leftCorrect && rightCorrect;
+        }
+      }
+
+      if (isCorrect) {
+        score += 10;
+        sfx.playCorrect();
+        feedback.innerText = '✓ 正確！';
+        feedback.className = 'feedback-layer correct';
+      } else {
+        sfx.playWrong();
+        feedback.innerText = isTimeout ? '⏰ 超時！' : '✗ 錯誤！';
+        feedback.className = 'feedback-layer wrong';
+      }
+
+      scoreDisplay.innerText = `得分：${score}`;
+
+      setTimeout(() => {
+        currentRound++;
+        if (currentRound > maxRounds) {
+          if (currentLevel < 3) {
+            currentLevel++;
+            currentRound = 1;
+            showLevelTransition();
+          } else {
+            showGameOver();
+          }
+        } else {
+          startRound();
+        }
+      }, 800);
+    }
+
+    // 關卡過場
+    function showLevelTransition() {
+      sfx.playWin();
+      overlayTitle.innerText = `🎉 進入第 ${currentLevel} 關！`;
+      if (currentLevel === 2) {
+        overlayDesc.innerHTML = '<b>雙手同色挑戰</b><br>左右手將同時出現相同顏色的卡片，請雙手同時做出正確手勢！';
+      } else {
+        overlayDesc.innerHTML = '<b>終極混色挑戰</b><br>左右手可能為不同顏色（一手要贏、一手要輸），極度考驗專注與反應！';
+      }
+      startBtn.innerText = '開始下一關';
+      overlay.classList.remove('hidden');
+    }
+
+    // 結算畫面
+    function showGameOver() {
+      sfx.playWin();
+      overlayTitle.innerText = '🏆 挑戰完成！';
+      overlayDesc.innerHTML = `恭喜您完成了所有關卡！<br><b>最終總得分：${score} / 300</b><br><br>您的大腦反應與注意力表現非常優異！`;
+      startBtn.innerText = '再玩一次';
+      currentLevel = 1;
+      currentRound = 1;
+      score = 0;
+      overlay.classList.remove('hidden');
+    }
+  </script>
+</body>
+</html>
